@@ -126,6 +126,15 @@ def test_malformed_json_returns_400(client, clean_storage):
     assert response.json() == {"detail": "Malformed JSON request body"}
 
 
+def test_missing_or_unknown_recipe_fields_return_400(client, clean_storage):
+    response = client.post("/api/recipes", json={"invalid": "unexpected"})
+
+    assert response.status_code == 400
+    errors = response.json()["detail"]
+    assert any(error["field"] == "title" for error in errors)
+    assert any(error["field"] == "invalid" for error in errors)
+
+
 def test_import_contract_and_atomic_validation(client, clean_storage, sample_recipe_data):
     existing = client.post("/api/recipes", json=sample_recipe_data).json()
     invalid_import = [{"title": "Incomplete recipe"}]

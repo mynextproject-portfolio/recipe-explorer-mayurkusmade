@@ -42,9 +42,15 @@ app = FastAPI(title=APP_NAME, version=VERSION, lifespan=lifespan)
 
 @app.exception_handler(RequestValidationError)
 async def request_validation_error_handler(request: Request, error: RequestValidationError):
-    """Use 400 for malformed JSON and 422 for well-formed invalid request data."""
-    if any(item.get("type") == "json_invalid" for item in error.errors()):
+    """Distinguish malformed request structure from invalid field values."""
+    errors = error.errors()
+    if any(item.get("type") == "json_invalid" for item in errors):
         return JSONResponse(status_code=400, content={"detail": "Malformed JSON request body"})
+
+    malformed_structure = any(
+        item.get("type") in {"missing", "extra_forbidden"}
+        for item in errors
+    )
 
     def format_error(item: dict) -> dict[str, str]:
         location = item["loc"]
@@ -58,9 +64,9 @@ async def request_validation_error_handler(request: Request, error: RequestValid
 
     details = [
         format_error(item)
-        for item in error.errors()
+        for item in errors
     ]
-    return JSONResponse(status_code=422, content={"detail": details})
+    return JSONResponse(status_code=400 if malformed_structure else 422, content={"detail": details})
 
 
 # Mount static files

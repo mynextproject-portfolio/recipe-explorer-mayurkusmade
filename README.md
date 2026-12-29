@@ -60,10 +60,10 @@ python -m scripts.validate_recipe_schema  # Validate sample-recipes.json
 - `POST /api/recipes/import` - Import JSON
 - `GET /api/recipes/export` - Export JSON
 
-API request bodies are checked against the recipe schema. Malformed JSON returns
-`400`, invalid recipe data returns `422` with field-level details, and missing
-recipes return `404`. The import endpoint validates the complete file before
-replacing stored recipes.
+API request bodies are checked against the recipe schema. Malformed JSON and
+missing or unknown request fields return `400`; invalid field values return
+`422` with field-level details; missing recipes return `404`. The import endpoint
+validates the complete file before replacing stored recipes.
 
 ---
 
