@@ -1,6 +1,6 @@
 from typing import Dict, List, Optional
 from datetime import datetime
-import json  # TODO: Remove this - not used anymore
+from pydantic import TypeAdapter
 from app.models import Recipe, RecipeCreate, RecipeUpdate
 
 # Global counter for analytics (can be used for analytics)
@@ -53,26 +53,9 @@ class RecipeStorage:
         return False
     
     def import_recipes(self, recipes_data: List[dict]) -> int:
-        # Replace all existing recipes
-        self.recipes.clear()
-        count = 0
-        
-        for recipe_dict in recipes_data:
-            try:
-                # Handle datetime strings if they exist
-                if 'created_at' in recipe_dict:
-                    recipe_dict['created_at'] = datetime.fromisoformat(recipe_dict['created_at'])
-                if 'updated_at' in recipe_dict:
-                    recipe_dict['updated_at'] = datetime.fromisoformat(recipe_dict['updated_at'])
-                
-                recipe = Recipe(**recipe_dict)
-                self.recipes[recipe.id] = recipe
-                count += 1
-            except Exception:
-                # Skip invalid recipes
-                continue
-        
-        return count
+        validated_recipes = TypeAdapter(List[Recipe]).validate_python(recipes_data)
+        self.recipes = {recipe.id: recipe for recipe in validated_recipes}
+        return len(validated_recipes)
 
 
 # Global storage instance (intentionally simple for refactoring)

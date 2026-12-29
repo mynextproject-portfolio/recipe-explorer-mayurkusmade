@@ -2,6 +2,8 @@
 Basic smoke and contract tests for Recipe Explorer API.
 These tests verify that endpoints exist and return expected status codes.
 """
+import json
+
 
 def test_health_check(client):
     """Smoke test: API is running and responding"""
@@ -66,3 +68,102 @@ def test_recipe_pages_load(client, clean_storage, sample_recipe_data):
     # Test import page
     response = client.get("/import")
     assert response.status_code == 200
+
+
+def test_search_export_and_delete_contract(client, clean_storage, sample_recipe_data):
+    created = client.post("/api/recipes", json=sample_recipe_data)
+    recipe_id = created.json()["id"]
+
+    search_response = client.get("/api/recipes", params={"search": "TEST"})
+    assert search_response.status_code == 200
+    assert [recipe["id"] for recipe in search_response.json()] == [recipe_id]
+
+    export_response = client.get("/api/recipes/export")
+    assert export_response.status_code == 200
+    assert [recipe["id"] for recipe in export_response.json()] == [recipe_id]
+
+    delete_response = client.delete(f"/api/recipes/{recipe_id}")
+    assert delete_response.status_code == 200
+    assert delete_response.json() == {"message": "Recipe deleted successfully"}
+    assert client.get(f"/api/recipes/{recipe_id}").status_code == 404
+    assert client.delete(f"/api/recipes/{recipe_id}").status_code == 404
+
+
+def test_update_recipe_contract(client, clean_storage, sample_recipe_data):
+    recipe_id = client.post("/api/recipes", json=sample_recipe_data).json()["id"]
+    updated_data = {**sample_recipe_data, "title": "Updated Recipe"}
+
+    response = client.put(f"/api/recipes/{recipe_id}", json=updated_data)
+    assert response.status_code == 200
+    assert response.json()["title"] == "Updated Recipe"
+    assert client.put("/api/recipes/missing", json=updated_data).status_code == 404
+
+
+def test_invalid_recipe_returns_field_level_422(client, clean_storage):
+    response = client.post("/api/recipes", json={
+        "title": " ",
+        "description": "A recipe",
+        "ingredients": [],
+        "instructions": ["Cook it"],
+        "cuisine": "Test",
+    })
+
+    assert response.status_code == 422
+    errors = response.json()["detail"]
+    assert any(error["field"] == "body.title" for error in errors)
+    assert any(error["field"] == "body.ingredients" for error in errors)
+
+
+def test_malformed_json_returns_400(client, clean_storage):
+    response = client.post(
+        "/api/recipes",
+        content='{"title":',
+        headers={"content-type": "application/json"},
+    )
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": "Malformed JSON request body"}
+
+
+def test_import_contract_and_atomic_validation(client, clean_storage, sample_recipe_data):
+    existing = client.post("/api/recipes", json=sample_recipe_data).json()
+    invalid_import = [{"title": "Incomplete recipe"}]
+
+    invalid_response = client.post(
+        "/api/recipes/import",
+        files={"file": ("recipes.json", json.dumps(invalid_import), "application/json")},
+    )
+    assert invalid_response.status_code == 422
+    assert invalid_response.json()["detail"][0]["field"].startswith("0.")
+    assert client.get(f"/api/recipes/{existing['id']}").status_code == 200
+
+    malformed_response = client.post(
+        "/api/recipes/import",
+        files={"file": ("recipes.json", "{", "application/json")},
+    )
+    assert malformed_response.status_code == 400
+    assert malformed_response.json() == {"detail": "Invalid JSON format"}
+
+    wrong_root_response = client.post(
+        "/api/recipes/import",
+        files={"file": ("recipes.json", "{}", "application/json")},
+    )
+    assert wrong_root_response.status_code == 422
+
+    valid_response = client.post(
+        "/api/recipes/import",
+        files={"file": ("recipes.json", json.dumps([sample_recipe_data]), "application/json")},
+    )
+    assert valid_response.status_code == 200
+    assert valid_response.json()["count"] == 1
+    assert client.get("/api/recipes/export").status_code == 200
+
+
+def test_import_rejects_oversized_file(client, clean_storage):
+    response = client.post(
+        "/api/recipes/import",
+        files={"file": ("large.json", " " * 1_000_001, "application/json")},
+    )
+
+    assert response.status_code == 413
+    assert response.json() == {"detail": "Import file exceeds the 1 MB limit"}

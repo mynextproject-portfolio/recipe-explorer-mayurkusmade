@@ -40,6 +40,7 @@ The server automatically loads 3 example recipes from `sample-recipes.json` on s
 ```bash
 pytest           # Run all tests
 pytest -v        # Verbose output
+python -m scripts.validate_recipe_schema  # Validate sample-recipes.json
 ```
 
 ## API Endpoints
@@ -58,6 +59,11 @@ pytest -v        # Verbose output
 - `DELETE /api/recipes/{id}` - Delete recipe
 - `POST /api/recipes/import` - Import JSON
 - `GET /api/recipes/export` - Export JSON
+
+API request bodies are checked against the recipe schema. Malformed JSON returns
+`400`, invalid recipe data returns `422` with field-level details, and missing
+recipes return `404`. The import endpoint validates the complete file before
+replacing stored recipes.
 
 ---
 
