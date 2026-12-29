@@ -168,3 +168,29 @@ def test_import_rejects_oversized_file(client, clean_storage):
 
     assert response.status_code == 413
     assert response.json() == {"detail": "Import file exceeds the 1 MB limit"}
+
+
+def test_openapi_declares_response_contracts(client):
+    schema = client.get("/openapi.json").json()
+    paths = schema["paths"]
+
+    export_items = paths["/api/recipes/export"]["get"]["responses"]["200"]["content"][
+        "application/json"
+    ]["schema"]["items"]
+    assert export_items["$ref"].endswith("/Recipe")
+
+    import_schema_ref = paths["/api/recipes/import"]["post"]["responses"]["200"][
+        "content"
+    ]["application/json"]["schema"]["$ref"]
+    import_properties = schema["components"]["schemas"][
+        import_schema_ref.rsplit("/", 1)[-1]
+    ]["properties"]
+    assert {"message", "count"} <= import_properties.keys()
+
+    delete_schema_ref = paths["/api/recipes/{recipe_id}"]["delete"]["responses"]["200"][
+        "content"
+    ]["application/json"]["schema"]["$ref"]
+    delete_properties = schema["components"]["schemas"][
+        delete_schema_ref.rsplit("/", 1)[-1]
+    ]["properties"]
+    assert "message" in delete_properties

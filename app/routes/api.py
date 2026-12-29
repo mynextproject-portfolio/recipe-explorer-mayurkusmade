@@ -1,9 +1,14 @@
 from fastapi import APIRouter, File, HTTPException, UploadFile
-from fastapi.responses import JSONResponse
 from typing import List, Optional
 import json
 from pydantic import ValidationError
-from app.models import Recipe, RecipeCreate, RecipeUpdate
+from app.models import (
+    Recipe,
+    RecipeCreate,
+    RecipeDeleteResponse,
+    RecipeImportResponse,
+    RecipeUpdate,
+)
 from app.services.storage import recipe_storage
 
 router = APIRouter(prefix="/api")
@@ -19,12 +24,10 @@ def get_recipes(search: Optional[str] = None):
     return recipes
 
 
-@router.get("/recipes/export")
+@router.get("/recipes/export", response_model=List[Recipe])
 def export_recipes():
     """Export all recipes as JSON."""
-    recipes = recipe_storage.get_all_recipes()
-    recipes_dict = [recipe.model_dump(mode="json") for recipe in recipes]
-    return JSONResponse(content=recipes_dict)
+    return recipe_storage.get_all_recipes()
 
 
 @router.get("/recipes/{recipe_id}", response_model=Recipe)
@@ -52,7 +55,7 @@ def update_recipe(recipe_id: str, recipe: RecipeUpdate):
     return updated_recipe
 
 
-@router.delete("/recipes/{recipe_id}")
+@router.delete("/recipes/{recipe_id}", response_model=RecipeDeleteResponse)
 def delete_recipe(recipe_id: str):
     """Delete a recipe"""
     success = recipe_storage.delete_recipe(recipe_id)
@@ -61,7 +64,7 @@ def delete_recipe(recipe_id: str):
     return {"message": "Recipe deleted successfully"}
 
 
-@router.post("/recipes/import")
+@router.post("/recipes/import", response_model=RecipeImportResponse)
 async def import_recipes(file: UploadFile = File(...)):
     """Validate and atomically import a JSON array of recipes."""
     content = await file.read(1_000_001)

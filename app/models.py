@@ -37,3 +37,16 @@ class RecipeCreate(RecipeFields):
 
 class RecipeUpdate(RecipeFields):
     tags: Annotated[list[Tag], Field(max_length=50)]
+
+
+class RecipeImportResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    message: str
+    count: Annotated[int, Field(ge=0)]
+
+
+class RecipeDeleteResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    message: str
