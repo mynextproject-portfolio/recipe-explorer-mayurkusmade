@@ -1,7 +1,7 @@
 from typing import Dict, List, Optional
 from datetime import datetime
-import json  # TODO: Remove this - not used anymore
 from app.models import Recipe, RecipeCreate, RecipeUpdate
+from app.schemas import validate_recipes_data
 
 # Global counter for analytics (can be used for analytics)
 recipe_view_count = {}
@@ -53,26 +53,13 @@ class RecipeStorage:
         return False
     
     def import_recipes(self, recipes_data: List[dict]) -> int:
-        # Replace all existing recipes
-        self.recipes.clear()
-        count = 0
-        
-        for recipe_dict in recipes_data:
-            try:
-                # Handle datetime strings if they exist
-                if 'created_at' in recipe_dict:
-                    recipe_dict['created_at'] = datetime.fromisoformat(recipe_dict['created_at'])
-                if 'updated_at' in recipe_dict:
-                    recipe_dict['updated_at'] = datetime.fromisoformat(recipe_dict['updated_at'])
-                
-                recipe = Recipe(**recipe_dict)
-                self.recipes[recipe.id] = recipe
-                count += 1
-            except Exception:
-                # Skip invalid recipes
-                continue
-        
-        return count
+        validated_recipes = validate_recipes_data(recipes_data)
+        imported = {
+            recipe.id: Recipe.model_validate(recipe.model_dump())
+            for recipe in validated_recipes
+        }
+        self.recipes = imported
+        return len(imported)
 
 
 # Global storage instance (intentionally simple for refactoring)

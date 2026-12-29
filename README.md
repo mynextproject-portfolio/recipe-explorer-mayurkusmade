@@ -42,6 +42,13 @@ pytest           # Run all tests
 pytest -v        # Verbose output
 ```
 
+Validate the sample recipes (or provide a JSON file path) against the API schema:
+
+```bash
+python -m scripts.validate_recipes
+python -m scripts.validate_recipes path/to/recipes.json
+```
+
 ## API Endpoints
 
 **Pages:**

@@ -3,10 +3,13 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+
 from app.routes import api, pages
-import os
+from app.schemas import format_validation_errors
 from app.services.storage import recipe_storage
 
 # App configuration
@@ -36,6 +39,19 @@ async def lifespan(app: FastAPI):
 
 # Create FastAPI app
 app = FastAPI(title=APP_NAME, version=VERSION, lifespan=lifespan)
+
+
+@app.exception_handler(RequestValidationError)
+async def request_validation_exception_handler(request: Request, exc: RequestValidationError):
+    errors = exc.errors()
+    malformed_json = any(error["type"] == "json_invalid" for error in errors)
+    status_code = 400 if malformed_json else 422
+    detail = "Malformed JSON request body" if malformed_json else "Request validation failed"
+    return JSONResponse(
+        status_code=status_code,
+        content={"detail": detail, "errors": format_validation_errors(errors)},
+    )
+
 
 # Mount static files
 app.mount("/static", StaticFiles(directory="static"), name="static")
