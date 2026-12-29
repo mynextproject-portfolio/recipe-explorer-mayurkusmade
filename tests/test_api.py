@@ -111,8 +111,8 @@ def test_invalid_recipe_returns_field_level_422(client, clean_storage):
 
     assert response.status_code == 422
     errors = response.json()["detail"]
-    assert any(error["field"] == "body.title" for error in errors)
-    assert any(error["field"] == "body.ingredients" for error in errors)
+    assert any(error["field"] == "title" for error in errors)
+    assert any(error["field"] == "ingredients" for error in errors)
 
 
 def test_malformed_json_returns_400(client, clean_storage):

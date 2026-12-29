@@ -46,12 +46,18 @@ async def request_validation_error_handler(request: Request, error: RequestValid
     if any(item.get("type") == "json_invalid" for item in error.errors()):
         return JSONResponse(status_code=400, content={"detail": "Malformed JSON request body"})
 
-    details = [
-        {
-            "field": ".".join(str(part) for part in item["loc"]),
+    def format_error(item: dict) -> dict[str, str]:
+        location = item["loc"]
+        if location and location[0] == "body":
+            location = location[1:]
+        return {
+            "field": ".".join(str(part) for part in location) or "body",
             "message": item["msg"],
             "type": item["type"],
         }
+
+    details = [
+        format_error(item)
         for item in error.errors()
     ]
     return JSONResponse(status_code=422, content={"detail": details})
