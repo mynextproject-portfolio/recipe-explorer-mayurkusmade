@@ -1,29 +1,36 @@
-from fastapi import APIRouter, HTTPException, UploadFile, File
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, File, HTTPException, UploadFile
 from typing import List, Optional
 import json
-from app.models import Recipe, RecipeCreate, RecipeUpdate
+from pydantic import ValidationError
+from app.models import (
+    Recipe,
+    RecipeCreate,
+    RecipeDeleteResponse,
+    RecipeImportResponse,
+    RecipeUpdate,
+)
 from app.services.storage import recipe_storage
 
 router = APIRouter(prefix="/api")
 
 
-@router.get("/recipes")
+@router.get("/recipes", response_model=List[Recipe])
 def get_recipes(search: Optional[str] = None):
     """Get all recipes or search by title"""
-    # TODO: Add pagination when we have more than 100 recipes
     if search:
         recipes = recipe_storage.search_recipes(search)
     else:
         recipes = recipe_storage.get_all_recipes()
-    
-    # Log for debugging (remove in production)
-    print(f"Returning {len(recipes)} recipes")
-    
-    return [recipe.model_dump(mode="json") for recipe in recipes]
+    return recipes
 
 
-@router.get("/recipes/{recipe_id}")
+@router.get("/recipes/export", response_model=List[Recipe])
+def export_recipes():
+    """Export all recipes as JSON."""
+    return recipe_storage.get_all_recipes()
+
+
+@router.get("/recipes/{recipe_id}", response_model=Recipe)
 def get_recipe(recipe_id: str):
     """Get a specific recipe by ID"""
     recipe = recipe_storage.get_recipe(recipe_id)
@@ -32,14 +39,14 @@ def get_recipe(recipe_id: str):
     return recipe
 
 
-@router.post("/recipes")
+@router.post("/recipes", response_model=Recipe, status_code=201)
 def create_recipe(recipe: RecipeCreate):
     """Create a new recipe"""
     new_recipe = recipe_storage.create_recipe(recipe)
     return new_recipe
 
 
-@router.put("/recipes/{recipe_id}")
+@router.put("/recipes/{recipe_id}", response_model=Recipe)
 def update_recipe(recipe_id: str, recipe: RecipeUpdate):
     """Update an existing recipe"""
     updated_recipe = recipe_storage.update_recipe(recipe_id, recipe)
@@ -48,53 +55,45 @@ def update_recipe(recipe_id: str, recipe: RecipeUpdate):
     return updated_recipe
 
 
-@router.delete("/recipes/{recipe_id}")
+@router.delete("/recipes/{recipe_id}", response_model=RecipeDeleteResponse)
 def delete_recipe(recipe_id: str):
     """Delete a recipe"""
     success = recipe_storage.delete_recipe(recipe_id)
     if not success:
-        return {"error": "Recipe not found", "status": "failed"}
-    return {"message": "Recipe deleted successfully", "status": "success"}  # Added status field inconsistently
+        raise HTTPException(status_code=404, detail="Recipe not found")
+    return {"message": "Recipe deleted successfully"}
 
 
-@router.post("/recipes/import")
+@router.post("/recipes/import", response_model=RecipeImportResponse)
 async def import_recipes(file: UploadFile = File(...)):
-    """Import recipes from JSON file - this method does too much"""
+    """Validate and atomically import a JSON array of recipes."""
+    content = await file.read(1_000_001)
+    if len(content) > 1_000_000:
+        raise HTTPException(status_code=413, detail="Import file exceeds the 1 MB limit")
+
     try:
-        # Read file
-        content = await file.read()
-        
-        # Check file size
-        if len(content) > 1000000:  # 1MB limit
-            return {"error": "File too large"}
-        
-        # Parse JSON
         recipes_data = json.loads(content)
-        
-        # Validate it's a list
-        if not isinstance(recipes_data, list):
-            raise HTTPException(status_code=400, detail="JSON must be an array of recipes")
-        
-        # Log the import (should use proper logging)
-        print(f"Importing {len(recipes_data)} recipes from {file.filename}")
-        
-        # Actually import
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise HTTPException(status_code=400, detail="Invalid JSON format") from error
+
+    if not isinstance(recipes_data, list):
+        raise HTTPException(status_code=422, detail="Import data must be an array of recipes")
+
+    try:
         count = recipe_storage.import_recipes(recipes_data)
-        
-        # Different success response format
-        return {"message": f"Successfully imported {count} recipes", "count": count}
-    
-    except json.JSONDecodeError as e:
-        print(f"JSON error: {e}")
-        raise HTTPException(status_code=400, detail="Invalid JSON format")
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Import failed: {str(e)}")
+    except ValidationError as error:
+        raise HTTPException(status_code=422, detail=validation_errors(error)) from error
+
+    return {"message": f"Successfully imported {count} recipes", "count": count}
 
 
-@router.get("/recipes/export")
-def export_recipes():
-    """Export all recipes as JSON"""
-    recipes = recipe_storage.get_all_recipes()
-    # Convert to dict for JSON serialization
-    recipes_dict = [recipe.model_dump(mode="json") for recipe in recipes]
-    return JSONResponse(content=recipes_dict)
+def validation_errors(error: ValidationError) -> list[dict[str, str]]:
+    """Return client-safe, location-aware Pydantic validation details."""
+    return [
+        {
+            "field": ".".join(str(part) for part in item["loc"]),
+            "message": item["msg"],
+            "type": item["type"],
+        }
+        for item in error.errors()
+    ]
