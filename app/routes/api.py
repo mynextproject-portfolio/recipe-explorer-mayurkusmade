@@ -36,7 +36,7 @@ def get_recipe(recipe_id: str):
     return recipe
 
 
-@router.post("/recipes", response_model=Recipe)
+@router.post("/recipes", response_model=Recipe, status_code=201)
 def create_recipe(recipe: RecipeCreate):
     """Create a new recipe"""
     new_recipe = recipe_storage.create_recipe(recipe)
@@ -64,7 +64,7 @@ def delete_recipe(recipe_id: str):
 @router.post("/recipes/import")
 async def import_recipes(file: UploadFile = File(...)):
     """Validate and atomically import a JSON array of recipes."""
-    content = await file.read()
+    content = await file.read(1_000_001)
     if len(content) > 1_000_000:
         raise HTTPException(status_code=413, detail="Import file exceeds the 1 MB limit")
 

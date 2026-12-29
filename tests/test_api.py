@@ -31,7 +31,7 @@ def test_create_and_get_recipe(client, clean_storage, sample_recipe_data):
     """Contract test: Create recipe and verify response structure"""
     # Create recipe
     create_response = client.post("/api/recipes", json=sample_recipe_data)
-    assert create_response.status_code == 200
+    assert create_response.status_code == 201
     
     recipe = create_response.json()
     assert "id" in recipe
@@ -72,6 +72,7 @@ def test_recipe_pages_load(client, clean_storage, sample_recipe_data):
 
 def test_search_export_and_delete_contract(client, clean_storage, sample_recipe_data):
     created = client.post("/api/recipes", json=sample_recipe_data)
+    assert created.status_code == 201
     recipe_id = created.json()["id"]
 
     search_response = client.get("/api/recipes", params={"search": "TEST"})

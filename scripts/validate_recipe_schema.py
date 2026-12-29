@@ -12,7 +12,7 @@ from pydantic import ValidationError
 from app.models import Recipe
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "path",
@@ -21,7 +21,7 @@ def main() -> int:
         default=Path(__file__).resolve().parents[1] / "sample-recipes.json",
         help="JSON file to validate (defaults to sample-recipes.json)",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     try:
         with args.path.open(encoding="utf-8") as recipe_file:
