@@ -126,10 +126,10 @@ def test_malformed_json_returns_400(client, clean_storage):
     assert response.json() == {"detail": "Malformed JSON request body"}
 
 
-def test_missing_or_unknown_recipe_fields_return_400(client, clean_storage):
+def test_missing_or_unknown_recipe_fields_return_422(client, clean_storage):
     response = client.post("/api/recipes", json={"invalid": "unexpected"})
 
-    assert response.status_code == 400
+    assert response.status_code == 422
     errors = response.json()["detail"]
     assert any(error["field"] == "title" for error in errors)
     assert any(error["field"] == "invalid" for error in errors)
